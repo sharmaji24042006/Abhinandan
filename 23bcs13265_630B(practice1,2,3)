@@ -1,0 +1,201 @@
+-- PRACTICE 1
+
+-- Create table FeePayments
+CREATE TABLE IF NOT EXISTS FeePayments (
+    payment_id INT PRIMARY KEY,
+    student_name VARCHAR(100) NOT NULL,
+    amount DECIMAL(10,2) CHECK (amount > 0),
+    payment_date DATE
+);
+
+-- Part 1
+START TRANSACTION;
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (1, 'Ashish', 5000.00, '2024-06-01');
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (2, 'Smaran', 4500.00, '2024-06-02');
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (3, 'Vaibhav', 5500.00, '2024-06-03');
+
+COMMIT;
+
+SELECT * FROM FeePayments;
+
+-- Part 2
+START TRANSACTION;
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (4, 'Kiran', 4800.00, '2024-06-04');
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (1, 'Ashish', -5000.00, '2024-06-05');
+
+ROLLBACK;
+
+SELECT * FROM FeePayments;
+
+-- Part 3
+START TRANSACTION;
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (5, 'Rohit', 5100.00, '2024-06-06');
+
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (6, NULL, 4600.00, '2024-06-07');
+
+ROLLBACK;
+
+SELECT * FROM FeePayments;
+
+-- Part 4
+START TRANSACTION;
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (7, 'Sneha', 4700.00, '2024-06-08');
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (8, 'Arjun', 4900.00, '2024-06-09');
+COMMIT;
+
+START TRANSACTION;
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (9, 'Meera', 5000.00, '2024-06-10');
+INSERT INTO FeePayments (payment_id, student_name, amount, payment_date)
+VALUES (1, 'Duplicate', 4000.00, '2024-06-11');
+ROLLBACK;
+
+SELECT * FROM FeePayments;
+
+-- PRACTICE 2
+-- SETUP
+DROP TABLE IF EXISTS StudentEnrollments;
+
+CREATE TABLE StudentEnrollments (
+    enrollment_id INT PRIMARY KEY AUTO_INCREMENT,
+    student_name  VARCHAR(100) NOT NULL,
+    course_id     VARCHAR(10)  NOT NULL,
+    enrollment_date DATE       NOT NULL,
+    UNIQUE (student_name, course_id)
+);
+
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES 
+('Ashish','CSE101','2024-07-01'),
+('Smaran','CSE102','2024-07-01'),
+('Vaibhav','CSE101','2024-07-01');
+
+-- PART A
+START TRANSACTION;
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES ('Ashish','CSE101',CURDATE());
+COMMIT;
+
+START TRANSACTION;
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES ('Ashish','CSE101',CURDATE());
+COMMIT;
+
+-- PART B
+START TRANSACTION;
+SELECT * FROM StudentEnrollments
+WHERE student_name='Ashish' AND course_id='CSE101'
+FOR UPDATE;
+
+START TRANSACTION;
+UPDATE StudentEnrollments
+SET enrollment_date='2024-08-01'
+WHERE student_name='Ashish' AND course_id='CSE101';
+COMMIT;
+
+-- PART C
+START TRANSACTION;
+SELECT enrollment_date 
+FROM StudentEnrollments
+WHERE student_name='Ashish' AND course_id='CSE101'
+FOR UPDATE;
+UPDATE StudentEnrollments
+SET enrollment_date='2024-09-01'
+WHERE student_name='Ashish' AND course_id='CSE101';
+COMMIT;
+
+START TRANSACTION;
+SELECT enrollment_date 
+FROM StudentEnrollments
+WHERE student_name='Ashish' AND course_id='CSE101'
+FOR UPDATE;
+UPDATE StudentEnrollments
+SET enrollment_date='2024-10-01'
+WHERE student_name='Ashish' AND course_id='CSE101';
+COMMIT;
+
+-- PRACTICE 3
+-- SETUP
+DROP TABLE IF EXISTS StudentEnrollments;
+
+CREATE TABLE StudentEnrollments (
+    student_id INT PRIMARY KEY AUTO_INCREMENT,
+    student_name VARCHAR(100) NOT NULL,
+    course_id VARCHAR(10) NOT NULL,
+    enrollment_date DATE NOT NULL
+);
+
+INSERT INTO StudentEnrollments (student_name, course_id, enrollment_date)
+VALUES
+('Ashish','CSE101','2024-06-01'),
+('Smaran','CSE102','2024-06-01'),
+('Vaibhav','CSE103','2024-06-01');
+
+-- PART A
+-- Session A
+START TRANSACTION;
+UPDATE StudentEnrollments SET enrollment_date='2024-06-05' WHERE student_id=1;
+-- Wait a moment, then:
+UPDATE StudentEnrollments SET enrollment_date='2024-06-06' WHERE student_id=2;
+-- Do not commit yet.
+
+-- Session B (run concurrently)
+START TRANSACTION;
+UPDATE StudentEnrollments SET enrollment_date='2024-06-07' WHERE student_id=2;
+-- Wait a moment, then:
+UPDATE StudentEnrollments SET enrollment_date='2024-06-08' WHERE student_id=1;
+-- Database detects deadlock; one transaction will be rolled back.
+
+-- PART B
+-- Session A
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+SELECT enrollment_date FROM StudentEnrollments WHERE student_id=1;
+-- Keep transaction open; User A sees the old value.
+
+-- Session B (run while A is open)
+START TRANSACTION;
+UPDATE StudentEnrollments SET enrollment_date='2024-07-10' WHERE student_id=1;
+COMMIT;
+-- User A still sees old value until commit.
+
+-- PART C
+-- With Locking (Non-MVCC style)
+-- Session A
+START TRANSACTION;
+SELECT enrollment_date FROM StudentEnrollments WHERE student_id=1 FOR UPDATE;
+-- Holds lock, blocking writers and readers.
+
+-- Session B (while A is open)
+START TRANSACTION;
+SELECT enrollment_date FROM StudentEnrollments WHERE student_id=1 FOR UPDATE;
+-- Blocks until A commits.
+
+-- With MVCC
+-- Session A
+SET TRANSACTION ISOLATION LEVEL REPEATABLE READ;
+START TRANSACTION;
+SELECT enrollment_date FROM StudentEnrollments WHERE student_id=1;
+-- Sees snapshot, no lock held for readers.
+
+-- Session B (while A is open)
+START TRANSACTION;
+UPDATE StudentEnrollments SET enrollment_date='2024-07-15' WHERE student_id=1;
+COMMIT;
+-- A still sees old value until commit.
+
